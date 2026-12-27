@@ -35,6 +35,10 @@ test('everyone can make one page, and Editors can make two', async () => {
   assert.match((await make('two', { roles: ['Editor'] })).text!, /ready/); assert.match((await make('three', { roles: ['Editor'] })).text!, /already have 2 pages/);
   assert.match((await call('create', { name: 'mine' }, { id: 'bob' })).text!, /Created page/); assert.deepEqual(work(), ['page one in c1', 'page two in c1', 'page mine in c1']);
 });
+test('admins stop at two pages as well', async () => {
+  const admin = { serverManager: true }; for (const n of ['one', 'two']) assert.match((await make(n, admin)).text!, /ready/);
+  for (const c of ['make', 'create']) assert.match((await call(c, { name: 'three' }, admin)).text!, /already have 2 pages/); assert.equal(work().length, 2);
+});
 test('pages people already manage count, however old', async () => {
   for (const o of [{ id: 'me', member: true, allow: SEND | MANAGE_MESSAGES, deny: 0n }, oldOwner('me')]) { channels = [channels[0]!, page('9', 'old', 'c1', closed, o)]; assert.match((await make('x')).text!, /already have a page/); }
   assert.deepEqual(did, []);
@@ -60,7 +64,7 @@ test('twenty spaces stay free for the people who run the server', async () => {
   channels.push(...Array.from({ length: 480 - channels.length }, (_, i) => page(`f${i}`, 'x', null)));
   assert.match((await make('x')).text!, /no room/); assert.deepEqual(did, []);
   channels.push(page('20', 'webpage', 'c1', closed)); assert.match((await make('x')).text!, /ready/); assert.deepEqual(work(), ['reuse 20 as x']);
-  assert.match((await make('y', { serverManager: true })).text!, /ready/); channels.push(...fill('zz', 500 - channels.length)); assert.match((await make('z', { serverManager: true })).text!, /no room/);
+  assert.match((await make('y', { serverManager: true })).text!, /ready/); channels.push(...fill('zz', 500 - channels.length)); assert.match((await make('z', { id: 'admin', serverManager: true })).text!, /no room/);
 });
 test('two people with one space left in the category get one new category', async () => {
   channels.push(...fill('c1', 48)); await Promise.all([make('one'), make('two', { id: 'bob' })]);

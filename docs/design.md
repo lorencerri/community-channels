@@ -33,7 +33,7 @@ The message starts with an animated banner: page count, newest page and member c
 
 ## Making pages
 
-- One page each, or two with the Editor or Creator role. Pages someone already manages count. People need 7 days in the server. Server managers have no limits.
+- One page each, or two for admins and people with the Editor or Creator role. Pages someone already manages count. People need 7 days in the server. Admins don't have to wait, and can use the last 20 channels.
 - A new page first reuses a channel still called "webpage" that has no owner, no description, nobody who can post, and no messages from people. Everyone already on it stays.
 - Discord allows 500 channels. The button stops when 20 are left, so the people who run the server can still add some.
 - Owners can post, remove messages, and change the name and description through the bot. They don't get Manage Channel, because that would let them delete the channel. Owners from before keep what they have.
