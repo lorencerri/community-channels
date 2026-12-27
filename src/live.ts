@@ -57,7 +57,7 @@ export class Live {
     this.client.on(Events.InteractionCreate, (i) => {
       if (i.isAutocomplete()) {
         const list = i.guildId === config.serverId && this.client.isReady() ? this.#commands.suggest(i.commandName, i.options.getSubcommand(false) ?? undefined, i.options.getFocused(), i.user.id) : [];
-        i.respond(list).catch(() => {});
+        i.respond(list).catch((e: Error) => console.log(`Could not send suggestions for /${i.commandName}:`, e.message));
       } else if (i.isChatInputCommand()) void this.#answer(i, i.commandName);
       else if (i.isButton() && i.customId.startsWith('join_')) void this.#answer(i, 'button');
     });
@@ -86,6 +86,7 @@ export class Live {
       reply = { text: '> Sorry, that didn\'t work. Try again in a minute.', hidden: true };
     }
     clearTimeout(timer);
+    console.log(`/${command} ${reply.hidden && !reply.refresh ? 'answered privately' : 'done'}`);
     try {
       if (waiting) { await waiting; await i.editReply(this.#message(reply)); }
       else await i.reply({ ...this.#message(reply), flags: reply.hidden ? MessageFlags.Ephemeral : undefined });
