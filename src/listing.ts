@@ -1,10 +1,9 @@
-import { isUnnamed, listedPages, pageCategories, pagesIn, viewers, type Channel, type Settings } from './pages.ts';
+import { wide } from './draw.ts';
+import { byMembers, listedPages, pageCategories, viewers, type Channel, type Settings } from './pages.ts';
 
 /** One line of the search results: plain text, a name and number, or a heading with three parts. */
 export type Line = string | [string, string] | [string, string, string];
 const SERVER = 'Hypnospace';
-/** The font's own space is very narrow, so words are set apart with three. */
-const wide = (s: string) => s.replace(/ /g, '   ');
 
 export function listing(channels: Channel[], s: Settings): Line[] {
   const lines: Line[] = [
@@ -20,13 +19,13 @@ export function listing(channels: Channel[], s: Settings): Line[] {
     wide(`There are currently ${listedPages(channels, s).length} pages on the ${SERVER} highway.`),
     '',
   ];
-  let heading = '';
-  for (const category of pageCategories(channels, s)) {
-    const pages = pagesIn(channels, category).filter((p) => !isUnnamed(p));
+  // Categories that share a name share one heading, with the most popular pages first.
+  const listed = listedPages(channels, s), headings = new Map<string, Channel[]>();
+  for (const category of pageCategories(channels, s)) headings.set(category.name, [...(headings.get(category.name) ?? []), ...listed.filter((p) => p.parentId === category.id)]);
+  for (const [name, pages] of headings) {
     if (!pages.length) continue;
-    if (category.name !== heading) lines.push('', [wide('Page Title'), `<-----     ${wide(category.name)}     ----->`, 'Members']);
-    heading = category.name;
-    for (const p of pages) lines.push([p.name, viewers(p).toLocaleString('en-US')]);
+    lines.push('', [wide('Page Title'), `<-----     ${wide(name)}     ----->`, 'Members']);
+    for (const p of pages.sort(byMembers)) lines.push([p.name, viewers(p).toLocaleString('en-US')]);
   }
   return lines;
 }

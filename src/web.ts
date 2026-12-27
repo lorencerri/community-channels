@@ -1,11 +1,12 @@
 import { readFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import { join } from 'node:path';
-import { ASSETS } from './render.ts';
+import { ASSETS } from './draw.ts';
 
 /** Serves the search pictures. Reading only: nothing here can change the bot or Discord. */
 export class Web {
   pictures: Buffer[] = [];
+  banner: Buffer | undefined;
   readonly server: Server;
   constructor(serverId: string) {
     const professor = readFileSync(join(ASSETS, 'professor.gif'));
@@ -18,6 +19,7 @@ export class Web {
       const path = (req.url ?? '/').split('?')[0]!, m = path.match(/^\/gui\/(\d{1,20})\/(\d{1,2})(?:\.png)?$/);
       const picture = m && m[1] === serverId ? this.pictures[Number(m[2])] : undefined;
       if (picture) return send(200, 'image/png', picture, 'public, max-age=300');
+      if (this.banner && path === `/gui/${serverId}/banner.gif`) return send(200, 'image/gif', this.banner, 'public, max-age=300');
       if (path === '/professor.gif') return send(200, 'image/gif', professor, 'public, max-age=86400');
       if (path === '/') return send(200, 'text/plain; charset=utf-8', 'Community Channels!');
       send(404, 'text/plain; charset=utf-8', 'Not found');

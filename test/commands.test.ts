@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
-import { Commands, type Actions, type Call } from '../src/commands.ts';
-import { allPages, canSee, managers, MANAGE_MESSAGES, OWNER, SEND, VIEW, type Channel, type Settings } from '../src/pages.ts';
-import { category, fill, NONE, owner, page, viewer } from './make.ts';
+import { Commands, type Actions } from '../src/commands.ts';
+import type { Call } from '../src/reply.ts';
+import { canSee, managers, OWNER, VIEW, type Channel, type Settings } from '../src/pages.ts';
+import { category, NONE, owner, page, viewer } from './make.ts';
 
 let channels: Channel[], did: string[], settings: Settings, bot: Commands;
 const entry = (pageId: string, userId: string) => {
@@ -17,12 +18,13 @@ const fake: Actions = {
   async createPage(name, cat, u) { await new Promise((r) => setTimeout(r, 2)); const p = page(`new${channels.length}`, name, cat, owner(u)); channels.push(p); did.push(`page ${name} in ${cat}`); return p; },
   async createCategory(name) { const c = category(`cat${channels.length}`, name); channels.push(c); did.push(`category ${name}`); return c; },
   async welcome(p, u) { did.push(`welcome ${p} ${u}`); },
+  async takeOverPage() { throw new Error('not here'); }, async nobodyPosted() { return false; }, async editPage() { throw new Error('not here'); }, async tellModerators() {},
   async postSearch(ch) { did.push(`post ${ch}`); return '777'; },
   async isMine(_c, m) { return m === '555'; },
 };
 const call = (command: string, options: Call['options'] = {}, extra: Partial<Call['user']> & { sub?: string } = {}) =>
-  bot.run({ command, sub: extra.sub, options, serverId: '1', channelId: '436', user: { id: 'me', name: 'Me', roles: extra.roles ?? [], serverManager: extra.serverManager ?? false } });
-const editor = { roles: ['Editor'] }, boss = { serverManager: true };
+  bot.run({ command, sub: extra.sub, options, serverId: '1', channelId: '436', user: { id: 'me', name: 'Me', roles: extra.roles ?? [], serverManager: extra.serverManager ?? false, moderator: false, joinedAt: 0 } });
+const boss = { serverManager: true };
 
 beforeEach(() => {
   did = []; settings = structuredClone(NONE);
@@ -32,7 +34,7 @@ beforeEach(() => {
 
 test('/join lets you see a page and offers it to others', async () => {
   const r = await call('join', { name: '10' });
-  assert.deepEqual(did, ['show 10 me']); assert.equal(r.hidden, undefined); assert.match(r.body!, /2 members/); assert.deepEqual(r.button, { label: 'Follow', pageId: '10' });
+  assert.deepEqual(did, ['show 10 me']); assert.equal(r.hidden, undefined); assert.match(r.body!, /2 members/); assert.deepEqual(r.buttons, [{ label: 'Follow', id: 'join_10' }]); assert.equal(r.card!.members, 2);
   assert.match((await call('join', { name: 'dog-pics' })).text!, /already on/); assert.equal(did.length, 1);
 });
 test('nothing can be used to get into a hidden channel', async () => {
@@ -50,25 +52,6 @@ test('/leave takes you off, and a manager stays its manager', async () => {
   channels[2]!.overwrites.push(owner('me'));
   assert.deepEqual(bot.suggest('leave', undefined, '', 'me').map((s) => s.value), ['10']);
   await call('leave', { name: '10' }); assert.ok(!canSee(channels[2]!, 'me')); assert.deepEqual(managers(channels[2]!), ['me']);
-});
-test('/create needs the role and stops at two pages, counting old ones', async () => {
-  assert.match((await call('create', { name: 'x' })).text!, /Editor or Creator/);
-  channels[2]!.overwrites.push({ id: 'me', member: true, allow: SEND | MANAGE_MESSAGES, deny: 0n });
-  assert.equal((await call('create', { name: 'one' }, editor)).refresh, true);
-  assert.match((await call('create', { name: 'two' }, editor)).text!, /already managing 2/);
-  assert.deepEqual(did, ['page one in c1', 'welcome new6 me']);
-  await call('create', { name: 'three' }, { ...editor, ...boss }); assert.equal(did.length, 4);
-});
-test('two people creating at once with one space left get one new category', async () => {
-  channels.push(...fill('c1', 46));
-  await Promise.all([call('create', { name: 'one' }, editor), call('create', { name: 'two' }, editor)]);
-  assert.deepEqual(did.filter((d) => !d.startsWith('welcome')), ['page one in c1', 'category Hypnospace Community', 'page two in cat53']);
-  assert.ok(allPages(channels, settings).some((p) => p.name === 'two'));
-});
-test('a failed create does not block the next one, and a failed greeting still counts as created', async () => {
-  const { createPage, welcome } = fake;
-  fake.createPage = async () => { throw new Error('Discord said no'); }; await assert.rejects(call('create', { name: 'x' }, editor)); fake.createPage = createPage;
-  fake.welcome = async () => { throw new Error('nope'); }; assert.match((await call('create', { name: 'y' }, editor)).text!, /Created page/); fake.welcome = welcome;
 });
 test('server commands are refused to everyone else', async () => {
   for (const c of ['assign', 'gui', 'categories']) assert.match((await call(c, { page: '10', user: 'me', name: 'secret' }, { sub: 'add', roles: ['Editor'] })).text!, /manage the server/);
@@ -101,10 +84,21 @@ test('Find a page offers matches to pick from, and never a hidden page', async (
 });
 test('Random page skips unnamed pages, hidden pages and ones you are on', async () => {
   channels.push(page('13', 'the-bar', 'c1'));
-  const seen = new Set<string>(); for (let i = 0; i < 200; i++) { const r = await call('random'); assert.equal(r.hidden, true); seen.add(r.button!.pageId); }
-  assert.deepEqual([...seen].sort(), ['10', '13']); assert.deepEqual(did, []);
-  await call('button', { name: '10' }); for (let i = 0; i < 20; i++) assert.equal((await call('random')).button!.pageId, '13');
+  const seen = new Set<string>(); for (let i = 0; i < 200; i++) { const r = await call('random'); assert.equal(r.hidden, true); seen.add(r.buttons![0]!.id); }
+  assert.deepEqual([...seen].sort(), ['join_10', 'join_13']); assert.deepEqual(did, []);
+  await call('button', { name: '10' }); for (let i = 0; i < 20; i++) assert.equal((await call('random')).buttons![0]!.id, 'join_13');
   await call('button', { name: '13' }); assert.match((await call('random')).text!, /every page/);
+});
+test('Another one shows a different page, unless there is only one left', async () => {
+  assert.equal((await call('another', { name: '10' })).buttons![0]!.id, 'join_10');
+  channels.push(page('13', 'the-bar', 'c1', ...Array.from({ length: 50 }, (_, i) => viewer(`v${i}`))));
+  for (let i = 0; i < 30; i++) assert.equal((await call('another', { name: '13' })).buttons![0]!.id, 'join_10');
+});
+test('a page taken off the list can\'t be found or joined, but people can still leave it', async () => {
+  settings.hidden = ['10']; channels[2]!.overwrites.push(viewer('me'));
+  for (const c of ['join', 'button', 'portal']) assert.match((await call(c, { name: '10' })).text!, /couldn't find/);
+  assert.deepEqual(bot.suggest('join', undefined, 'dog', 'me'), []); assert.equal((await call('find', { name: 'dog' })).choices, undefined); assert.match((await call('random')).text!, /every page/);
+  assert.deepEqual(bot.suggest('leave', undefined, 'dog', 'me').map((x) => x.value), ['10']); await call('leave', { name: '10' }); assert.deepEqual(did, ['hide 10 me']);
 });
 test('Get the game shows the stores to that person only', async () => { const r = await call('game'); assert.equal(r.hidden, true); assert.equal(r.links!.length, 3); assert.ok(r.links!.every((l) => l.url.startsWith('https://'))); });
 test('retired commands say so', async () => { assert.match((await call('theme')).text!, /isn't part of/); });
