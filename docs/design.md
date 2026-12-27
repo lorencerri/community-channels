@@ -30,6 +30,7 @@ The search results message has three buttons, because most members can't type in
 ## How it works things out
 
 - **Pages** are text channels in the categories named Hypnospace Community, the-cafe, goodtime-valley and hypnospace-central, plus or minus changes made with `/categories`. No other category is ever listed or joinable, because the server has hidden ones.
+- **Left out of the search results**: pages still called "webpage" that no person has posted in. They come back once renamed, or within about an hour of someone posting. Their channels are untouched and `/join` still finds them.
 - **Viewers** are members allowed to see the channel. **Managers** are members allowed to manage its messages (made before 2022) or the channel (made since).
 - **Search message**: the bot's newest message in #search-engine that links to `/gui/<server>/`.
 - **New pages** go in the newest Hypnospace Community category with room (Discord allows 50 channels). When all are full, the bot makes another.

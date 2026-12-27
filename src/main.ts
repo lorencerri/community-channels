@@ -1,13 +1,14 @@
 import { join } from 'node:path';
 import { readConfig } from './config.ts';
+import { EmptyPages } from './empty.ts';
 import { Live } from './live.ts';
-import { readChannels } from './rest.ts';
+import { hasPosts, readChannels } from './rest.ts';
 import { Search } from './search.ts';
 import { SettingsFile } from './settings.ts';
 import { Web } from './web.ts';
 
 const config = readConfig(), settings = new SettingsFile(join(config.dataDir, 'settings.json'));
-const web = new Web(config.serverId), search = new Search(web, config.baseUrl, config.serverId);
+const web = new Web(config.serverId), search = new Search(web, config.baseUrl, config.serverId, new EmptyPages(hasPosts(config.token ?? '')));
 process.on('unhandledRejection', (e) => console.log('Something failed:', (e as Error)?.message ?? e));
 await web.listen(config.port);
 console.log(`Serving pictures on port ${config.port}.`);

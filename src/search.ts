@@ -1,5 +1,6 @@
 import { listing } from './listing.ts';
-import type { Channel, Settings } from './pages.ts';
+import type { EmptyPages } from './empty.ts';
+import { allPages, type Channel, type Settings } from './pages.ts';
 import { fingerprint, render } from './render.ts';
 import type { Web } from './web.ts';
 
@@ -8,10 +9,12 @@ export class Search {
   #drawn = '';
   readonly #web: Web;
   readonly #base: string;
-  constructor(web: Web, base: string, serverId: string) { this.#web = web; this.#base = `${base}/gui/${serverId}`; }
+  readonly empty: EmptyPages;
+  constructor(web: Web, base: string, serverId: string, empty: EmptyPages) { this.empty = empty; this.#web = web; this.#base = `${base}/gui/${serverId}`; }
   /** Draws again only when something on the pictures changed. Gives back the message text. */
   async draw(channels: Channel[], s: Settings): Promise<string> {
-    const lines = listing(channels, s), mark = fingerprint(lines);
+    await this.empty.check(allPages(channels, s));
+    const lines = listing(channels, s, (p) => this.empty.hides(p)), mark = fingerprint(lines);
     if (mark !== this.#drawn) { this.#web.pictures = await render(lines); this.#drawn = mark; }
     // The mark is in the address so Discord fetches a changed picture again.
     return this.#web.pictures.map((_, i) => `${this.#base}/${i}.png?r=${mark}`).join(' ');

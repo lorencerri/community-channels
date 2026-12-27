@@ -13,6 +13,12 @@ export async function readChannels(token: string, serverId: string): Promise<Cha
     overwrites: (c.permission_overwrites ?? []).map((o) => ({ id: o.id, member: o.type === 1, allow: BigInt(o.allow), deny: BigInt(o.deny) })),
   }));
 }
+/** Whether a person, not a bot, has posted in a page. The words themselves aren't used. */
+export const hasPosts = (token: string) => {
+  const rest = new REST({ timeout: 20_000 }).setToken(token);
+  return async (pageId: string) => ((await rest.get(Routes.channelMessages(pageId), { query: new URLSearchParams({ limit: '100' }) })) as { author: { bot?: boolean }; webhook_id?: string }[])
+    .some((m) => !m.author.bot && !m.webhook_id);
+};
 /** Managers from before 2022, who can't rename their page or change its topic yet. */
 export const olderManagers = (channels: Channel[], s: Settings) => allPages(channels, s).flatMap((page) =>
   page.overwrites.filter((o) => managers(page).includes(o.id) && !(o.allow & MANAGE_CHANNEL)).map((entry) => ({ page, entry })));

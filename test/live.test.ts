@@ -15,7 +15,7 @@ const channel = (id: string, name: string, type: ChannelType, parentId: string |
     edit: async (user: string, change: object) => { edits.push(`${id} ${user} ${JSON.stringify(change)}`); },
   },
 });
-const live = new Live({ serverId: '1', baseUrl: 'https://x.test', port: 0, dataDir: '', live: true, token: null }, { value: NONE, save() {} } as unknown as SettingsFile, {} as Search);
+const live = new Live({ serverId: '1', baseUrl: 'https://x.test', port: 0, dataDir: '', live: true, token: null }, { value: NONE, save() {} } as unknown as SettingsFile, { empty: { hides: () => false } } as unknown as Search);
 live.client.guilds.cache.set('1', { id: '1', available: true, channels: { cache: new Collection([['5', channel('5', 'the-cafe', ChannelType.GuildCategory, null)], ['10', channel('10', 'dog-pics', ChannelType.GuildText, '5')], ['11', channel('11', ROOM, ChannelType.GuildText, '5')]]) } } as never);
 
 /** Sends a pretend tap through the real handler and gives back what Discord would have been sent. */
