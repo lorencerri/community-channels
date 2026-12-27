@@ -1,0 +1,32 @@
+[Unit]
+Description=Community Channels (Hypnospace Discord bot)
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+User=hypnospace
+Group=hypnospace
+WorkingDirectory=/opt/hypnospace/app
+ExecStart=/opt/hypnospace/node/bin/node src/main.ts
+Restart=always
+RestartSec=15
+TimeoutStopSec=15
+UMask=0077
+MemoryMax=768M
+
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/hypnospace
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictSUIDSGID=yes
+CapabilityBoundingSet=
+
+[Install]
+WantedBy=multi-user.target

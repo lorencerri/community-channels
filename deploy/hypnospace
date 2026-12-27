@@ -1,0 +1,22 @@
+#!/bin/bash
+# Commands for the Hypnospace bot. Run as root on the server.
+set -euo pipefail
+CONF=/etc/hypnospace
+[ "$(id -u)" = 0 ] || { echo "Run this as root."; exit 1; }
+again() { systemctl restart hypnospace; sleep 4; journalctl -u hypnospace --no-pager -o cat -n 6; }
+case "${1:-help}" in
+  set-token)
+    if [ -t 0 ]; then read -rsp "Paste the Discord bot token (it won't show), then press Enter: " t; echo; else read -r t || true; fi
+    t=$(printf %s "${t:-}" | tr -d "[:space:]\"'")
+    [[ "$t" =~ ^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$ ]] || { echo "That doesn't look like a bot token. Nothing changed."; exit 1; }
+    tmp=$(mktemp "$CONF/.new.XXXXXX"); printf %s "$t" > "$tmp"; chown hypnospace:hypnospace "$tmp"; chmod 400 "$tmp"; mv "$tmp" "$CONF/discord-token"
+    echo "Token saved."; again ;;
+  switch-on) touch "$CONF/live"; chmod 644 "$CONF/live"; again ;;
+  switch-off) rm -f "$CONF/live"; again ;;
+  enable-https) exec bash /opt/hypnospace/deploy/https.sh ;;
+  restart) again ;;
+  status) systemctl is-active hypnospace || true; [ -f "$CONF/live" ] && echo "Switched on" || echo "Switched off (only reads from Discord)"; journalctl -u hypnospace --no-pager -o cat -n 5 ;;
+  log) journalctl -u hypnospace --no-pager -n "${2:-100}" ;;
+  check|upgrade-owners) cd /opt/hypnospace/app; exec runuser -u hypnospace -- /opt/hypnospace/node/bin/node src/cli.ts "$@" ;;
+  *) echo "Commands: status, set-token, switch-on, switch-off, check, upgrade-owners [--do], enable-https, restart, log [lines]" ;;
+esac

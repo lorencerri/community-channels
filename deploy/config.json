@@ -1,0 +1,6 @@
+{
+  "serverId": "435093693402316800",
+  "baseUrl": "https://community.plexi.dev",
+  "port": 3040,
+  "dataDir": "/var/lib/hypnospace"
+}
