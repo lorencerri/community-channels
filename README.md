@@ -2,7 +2,7 @@
 
 > The Discord bot behind the community pages on [discord.gg/hypnospace](https://discord.gg/hypnospace). People `/join` pages, open a `/portal` to them and `/create` their own.
 
-![](https://community.plexi.dev/gui/435093693402316800/0.png)
+![](https://community.plexi.dev/gui/435093693402316800/banner.gif)
 
 It keeps no database. Pages, viewers and managers are read from the server's channels and permissions. [docs/design.md](docs/design.md) explains how, and lists the commands.
 
@@ -20,4 +20,6 @@ It runs on the VPS as the `hypnospace` service. Use these in PowerShell on your 
 
 While it's switched off it only reads the server to draw the pictures. It isn't online and changes nothing on Discord.
 
-Managers from before 2022 can't rename their page. `hypnospace upgrade-owners` lists them, and adding `--do` gives them the same control as newer ones.
+## Work on it
+
+`npm ci`, then `npm run typecheck` and `npm test`. GitHub runs both on every push.

@@ -4,9 +4,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { listing } from '../src/listing.ts';
-import { allPages, categoryForNewPage, findPage, managers, MANAGE_MESSAGES, suggest, SEND, VIEW, viewers } from '../src/pages.ts';
+import { allPages, categoryForNewPage, findPage, listedPages, managers, MANAGE_MESSAGES, newestPage, pickWeighted, sparePages, suggest, SEND, VIEW, viewers } from '../src/pages.ts';
 import { SettingsFile } from '../src/settings.ts';
-import { category, fill, NONE, owner, page, viewer } from './make.ts';
+import { category, closed, fill, NONE, oldOwner, owner, page, viewer } from './make.ts';
 
 const server = [
   category('c1', 'Hypnospace Community', 5), category('cafe', 'the-cafe', 3), category('secret', '❓❓❓❓❓', 1), category('general', 'Hypnospace', 0),
@@ -57,10 +57,30 @@ test('the search results have one heading per category name and leave hidden pag
   assert.ok(!JSON.stringify(lines).includes('hidden-room')); assert.ok(!JSON.stringify(lines).includes('webpage'));
   assert.ok(JSON.stringify(listing([category('c', 'the-cafe'), page('1', 'cdcollector98-webpage', 'c')], NONE)).includes('cdcollector98-webpage'), 'only the exact name is left out');
 });
+const crowd = (n: number) => Array.from({ length: n }, (_, i) => viewer(`v${i}`));
+test('each heading lists the most popular pages first, across categories with one name', () => {
+  const lines = listing([category('a', 'Hypnospace Community', 1), category('b', 'Hypnospace Community', 2), page('1', 'small', 'a', ...crowd(1)), page('2', 'empty', 'a'), page('3', 'huge', 'b', ...crowd(12)), page('4', 'also-small', 'b', ...crowd(1))], NONE);
+  assert.deepEqual(lines.filter((l) => Array.isArray(l) && l.length === 2), [['huge', '12'], ['small', '1'], ['also-small', '1'], ['empty', '0']]);
+});
+test('a random pick favors pages with more members, and an empty page can still come up', () => {
+  const pages = [page('e', 'empty', 'c'), page('s', 'small', 'c', ...crowd(1)), page('b', 'big', 'c', ...crowd(6))], hits: Record<string, number> = {};
+  for (let i = 0; i < 1000; i++) { const id = pickWeighted(pages, i / 1000)!.id; hits[id] = (hits[id] ?? 0) + 1; }
+  assert.deepEqual(hits, { e: 100, s: 200, b: 700 }); assert.equal(pickWeighted([], 0.5), undefined); assert.equal(pickWeighted(pages, 0.9999999)!.id, 'b');
+});
+test('only unnamed pages with no owner, no description and no posters can be reused', () => {
+  const list = [category('c', 'the-cafe'), page('ok', 'webpage', 'c', closed, viewer('a')), page('best', 'webpage', 'c', closed), page('open', 'webpage', 'c'), page('mine', 'webpage', 'c', closed, owner('o')), page('older', 'webpage', 'c', closed, oldOwner('o')),
+    page('poster', 'webpage', 'c', closed, { id: 'p', member: true, allow: SEND, deny: 0n }), page('named', 'dogs', 'c', closed), { ...page('told', 'webpage', 'c', closed), topic: 'my stuff' }, page('off', 'webpage', 'c', closed)];
+  assert.deepEqual(sparePages(list, { ...NONE, hidden: ['off'] }).map((p) => p.id), ['best', 'ok']);
+});
+test('the newest page counts from when it was made, not from when its channel was', () => {
+  const list = [category('c', 'the-cafe'), page('1', 'reused', 'c'), page('2', 'newer-channel', 'c'), page('3', 'webpage', 'c')];
+  assert.equal(newestPage(list, NONE)!.id, '2'); assert.equal(newestPage(list, { ...NONE, made: { 1: Date.now() } })!.id, '1'); assert.equal(newestPage([], NONE), null);
+  assert.deepEqual(listedPages(list, { ...NONE, hidden: ['2'] }).map((p) => p.id), ['1']);
+});
 test('a missing or broken settings file falls back to the built-in rules', () => {
   const dir = mkdtempSync(join(tmpdir(), 'cc-')), path = join(dir, 'settings.json');
   assert.deepEqual(new SettingsFile(path).value, NONE);
-  new SettingsFile(path).save({ added: ['1'] });
-  assert.deepEqual(new SettingsFile(path).value, { ...NONE, added: ['1'] });
-  for (const bad of ['{oops', 'null', '{"added":"no","search":{"channelId":1}}']) { writeFileSync(path, bad); assert.deepEqual(new SettingsFile(path).value, NONE); }
+  new SettingsFile(path).save({ added: ['1'], hidden: ['2'], made: { 3: 4 } });
+  assert.deepEqual(new SettingsFile(path).value, { ...NONE, added: ['1'], hidden: ['2'], made: { 3: 4 } });
+  for (const bad of ['{oops', 'null', '{"added":"no","search":{"channelId":1},"hidden":5,"made":{"1":"x"}}']) { writeFileSync(path, bad); assert.deepEqual(new SettingsFile(path).value, NONE); }
 });

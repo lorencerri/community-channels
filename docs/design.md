@@ -13,7 +13,8 @@ The Hypnospace server still has its 282 community pages, but the bot that let pe
 | `/join name` | everyone | Lets you see a page. Public reply with a Follow button. |
 | `/leave name` | everyone | Takes you off a page. Private reply. |
 | `/portal name` | everyone | Posts a page's card with a Join Page button. |
-| `/create name` | Editor or Creator role | Makes a page you manage. Two pages each, no limit for server managers. |
+| `/create name` | everyone | Makes a page you own. See "Making pages". |
+| `/edit [page]` | page owners | Opens a form to change a page's name and description. |
 | `/assign page user` | Manage Server | Gives a page to someone. |
 | `/categories` | Manage Server | list, add, remove, set (where new pages go). |
 | `/gui [message_url]` | Manage Server | Posts the search results, or takes over an old message of the bot's. |
@@ -21,27 +22,41 @@ The Hypnospace server still has its 282 community pages, but the bot that let pe
 
 Join buttons on old messages use the same ids, so they work again.
 
-The search results message has three buttons, because most members can't type in #search-engine. Everything they open is private to the person who tapped.
+The search results message has four buttons, because most members can't type in #search-engine. Everything they open is private to the person who tapped.
 
 - **Find a page** asks for part of a name, then lists up to 25 matches to join.
-- **Random page** shows a named page they aren't on, with Join Page and Another one.
+- **Random page** shows a named page they aren't on, with Join Page and Another one. Each member is one ticket in the draw, plus one per page, so popular pages come up more often and empty ones still can.
+- **Make a page** asks for a name and makes the page.
 - **Get the game** links to Steam, the App Store and Google Play.
+
+The message starts with an animated banner: page count, newest page and member count. Random page, joining and portals show a page's animated card.
+
+## Making pages
+
+- One page each, or two with the Editor or Creator role. Pages someone already manages count. People need 7 days in the server. Server managers have no limits.
+- A new page first reuses a channel still called "webpage" that has no owner, no description, nobody who can post, and no messages from people. Everyone already on it stays.
+- Discord allows 500 channels. The button stops when 20 are left, so the people who run the server can still add some.
+- Owners can post, remove messages, and change the name and description through the bot. They don't get Manage Channel, because that would let them delete the channel. Owners from before keep what they have.
+- Each new or renamed page is posted in the private #moderator-only channel with a "Take off the list" button. That page can't be found or joined until it's put back. The channel and the people on it stay.
 
 ## How it works things out
 
 - **Pages** are text channels in the categories named Hypnospace Community, the-cafe, goodtime-valley and hypnospace-central, plus or minus changes made with `/categories`. No other category is ever listed or joinable, because the server has hidden ones.
 - **Left out of the search results**: pages still called "webpage". They come back once renamed. Their channels are untouched and `/join` still finds them.
 - **Viewers** are members allowed to see the channel. **Managers** are members allowed to manage its messages (made before 2022) or the channel (made since).
+- **Order**: under each heading, pages with the most members come first.
+- **Newest page**: when it was made through the bot, or else when its channel was.
 - **Search message**: the bot's newest message in #search-engine that links to `/gui/<server>/`.
 - **New pages** go in the newest Hypnospace Community category with room (Discord allows 50 channels). When all are full, the bot makes another.
-- A small settings file remembers `/categories` and `/gui` changes. Without it, the rules above still apply.
+- A small settings file remembers `/categories` and `/gui` changes, pages taken off the list, and when pages were made. Without it, the rules above still apply, but pages taken off the list come back.
+- Drawing happens in its own thread, so it never holds up an answer. If a card can't be ready in time, the answer goes out without it.
 
 ## Rules
 
 - No code path deletes a channel, category or message.
 - It works in the Hypnospace server only. Elsewhere it says so.
 - Until it is switched on, it only reads from Discord and doesn't connect as online.
-- Pictures are served from https://community.plexi.dev/gui/<server>/<n>.png.
+- Pictures are served from https://community.plexi.dev/gui/<server>/<n>.png, and the banner from banner.gif next to them. Discord shows 5 linked pictures in a message, so the list uses at most 4.
 - The search results keep their 2022 look. Characters the font lacks are left out instead of shown as `??`.
 
 ## Approaches considered
@@ -55,7 +70,18 @@ The search results message has three buttons, because most members can't type in
 1. `src/pages.ts`, `src/listing.ts`: pages, viewers, managers, category choice, name lookup, text lines. Pure, tested.
 2. `src/render.ts`, `src/web.ts`: bitmap font drawing and the picture server.
 3. `src/commands.ts`: every command against an `Actions` interface, tested with a fake.
-4. `src/live.ts`, `src/main.ts`, `src/cli.ts`: Discord connection, switched-off mode, one-time owner upgrade (dry run by default).
+4. `src/live.ts`, `src/main.ts`, `src/cli.ts`: Discord connection and switched-off mode.
 5. `deploy/`: own user, own Node, systemd, nginx, HTTPS.
 
 Easy to get wrong, so each has a test: hidden categories, several pages with one name, a full category with two people creating at once, leaving a page you manage, a settings file that is missing or broken.
+
+## Where things are (since 2026-12-27)
+
+| File | What |
+|---|---|
+| `pages.ts`, `listing.ts` | Rules about pages, and the lines on the pictures |
+| `commands.ts`, `making.ts`, `reply.ts` | What each command does, without Discord |
+| `live.ts`, `actions.ts`, `definitions.ts`, `message.ts` | Connection, what the bot does on Discord, commands and forms, and messages |
+| `draw.ts`, `render.ts`, `animate.ts` | Font and artwork, the list, the banner and cards |
+| `studio.ts`, `draw-thread.ts` | Handing drawing to its own thread |
+| `search.ts`, `web.ts` | Keeping the message up to date, and serving the pictures |

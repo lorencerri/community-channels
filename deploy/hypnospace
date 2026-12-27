@@ -17,6 +17,6 @@ case "${1:-help}" in
   restart) again ;;
   status) systemctl is-active hypnospace || true; [ -f "$CONF/live" ] && echo "Switched on" || echo "Switched off (only reads from Discord)"; journalctl -u hypnospace --no-pager -o cat -n 5 ;;
   log) journalctl -u hypnospace --no-pager -n "${2:-100}" ;;
-  check|upgrade-owners) cd /opt/hypnospace/app; exec runuser -u hypnospace -- /opt/hypnospace/node/bin/node src/cli.ts "$@" ;;
-  *) echo "Commands: status, set-token, switch-on, switch-off, check, upgrade-owners [--do], enable-https, restart, log [lines]" ;;
+  check) cd /opt/hypnospace/app; exec runuser -u hypnospace -- /opt/hypnospace/node/bin/node src/cli.ts "$@" ;;
+  *) echo "Commands: status, set-token, switch-on, switch-off, check, enable-https, restart, log [lines]" ;;
 esac
