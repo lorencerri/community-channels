@@ -7,7 +7,7 @@ again() { systemctl restart hypnospace; sleep 4; journalctl -u hypnospace --no-p
 case "${1:-help}" in
   set-token)
     if [ -t 0 ]; then read -rsp "Paste the Discord bot token (it won't show), then press Enter: " t; echo; else read -r t || true; fi
-    t=$(printf %s "${t:-}" | tr -d "[:space:]\"'")
+    t=$(printf %s "${t:-}" | tr -cd 'A-Za-z0-9._-')
     [[ "$t" =~ ^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$ ]] || { echo "That doesn't look like a bot token. Nothing changed."; exit 1; }
     tmp=$(mktemp "$CONF/.new.XXXXXX"); printf %s "$t" > "$tmp"; chown hypnospace:hypnospace "$tmp"; chmod 400 "$tmp"; mv "$tmp" "$CONF/discord-token"
     echo "Token saved."; again ;;
