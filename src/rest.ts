@@ -1,4 +1,4 @@
-import { REST, Routes } from 'discord.js';
+import { ApplicationFlags, REST, Routes } from 'discord.js';
 import type { Channel } from './pages.ts';
 
 interface Raw { id: string; name?: string; type: number; topic?: string | null; parent_id?: string | null; position?: number; permission_overwrites?: { id: string; type: number; allow: string; deny: string }[] }
@@ -15,4 +15,9 @@ export async function readChannels(token: string, serverId: string): Promise<Cha
 }
 export async function readMemberCount(token: string, serverId: string): Promise<number> {
   return (await new REST({ timeout: 20_000 }).setToken(token).get(Routes.guild(serverId), { query: new URLSearchParams({ with_counts: 'true' }) }) as { approximate_member_count?: number }).approximate_member_count ?? 0;
+}
+/** Whether "Message Content Intent" is switched on for the bot in Discord's developer settings. */
+export async function mayReadText(token: string): Promise<boolean> {
+  const { flags = 0 } = await new REST({ timeout: 20_000 }).setToken(token).get(Routes.currentApplication()) as { flags?: number };
+  return Boolean(flags & (ApplicationFlags.GatewayMessageContent | ApplicationFlags.GatewayMessageContentLimited));
 }

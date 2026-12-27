@@ -1,8 +1,9 @@
 import { allPages, canSee, categoryForNewPage, findPage, joinablePages, listedPages, madeAt, managers, pageCategories, pickWeighted, suggest, viewers, type Channel, type Settings } from './pages.ts';
 import { Making } from './making.ts';
+import { claimed } from './popups.ts';
 import { joinButton, link, members, no, plain, type Call, type Reply } from './reply.ts';
 
-/** What the commands may do on Discord. There is no way to delete anything. */
+/** What the commands may do on Discord. There is no way to delete anything here. */
 export interface Actions {
   channels(): Channel[];
   /** Lets someone see a page, or stops letting them. Their other permissions there stay. */
@@ -25,7 +26,7 @@ export interface Actions {
 }
 export interface Store { readonly value: Settings; save(change: Partial<Settings>): void }
 /** Commands whose slow replies are only shown to the person who used them. */
-export const PRIVATE = new Set(['leave', 'gui', 'categories', 'assign', 'button', 'find', 'random', 'game', 'make', 'edit']);
+export const PRIVATE = new Set(['leave', 'gui', 'categories', 'assign', 'button', 'find', 'random', 'game', 'make', 'edit', 'claim']);
 /** Buttons that change the message they're on. */
 export const IN_PLACE = new Set(['another', 'hide', 'show']);
 export const FOR_MANAGERS = new Set(['gui', 'categories', 'assign']);
@@ -57,6 +58,7 @@ export class Commands {
       case 'find': return this.#find(c.options.name ?? '');
       case 'random': case 'another': return this.#random(c);
       case 'game': return { title: 'Get Hypnospace Outlaw', body: 'Patrol the Hypnospace of 1999 for yourself.', links: STORES, hidden: true };
+      case 'claim': return claimed(c.user.name);
       case 'info': return this.#info();
       default: return no('That command isn\'t part of this bot anymore.');
     }

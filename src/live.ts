@@ -1,5 +1,5 @@
 import {
-  ChannelType, Client, Events, GatewayIntentBits, MessageFlags, PermissionFlagsBits,
+  ChannelType, Client, Events, GatewayIntentBits, MessageFlags, Options, PermissionFlagsBits,
   type AutocompleteInteraction, type ButtonInteraction, type ChatInputCommandInteraction, type GuildMember, type Interaction, type Message, type ModalSubmitInteraction, type StringSelectMenuInteraction, type TextChannel,
 } from 'discord.js';
 import { DiscordActions } from './actions.ts';
@@ -7,6 +7,8 @@ import { Commands, IN_PLACE, PRIVATE } from './commands.ts';
 import type { Config } from './config.ts';
 import { definitions, editForm, findForm, makeForm, searchButtons } from './definitions.ts';
 import { toMessage } from './message.ts';
+import { listedPages } from './pages.ts';
+import { CLOSE, Popups } from './popups.ts';
 import { no, type Call, type Reply } from './reply.ts';
 import { calmly, type Search } from './search.ts';
 import type { SettingsFile } from './settings.ts';
@@ -17,7 +19,7 @@ type Opener = ChatInputCommandInteraction | ButtonInteraction;
 /** Discord gives 3 seconds to respond, so a command slower than this says it's working on it. */
 const SLOW = 1_500, DAY = 86_400_000;
 /** What the part of a button's id before the page id does. */
-const BUTTONS: Record<string, string> = { join: 'button', random: 'random', random_another: 'another', game: 'game', hide: 'hide', show: 'show' };
+const BUTTONS: Record<string, string> = { join: 'button', random: 'random', random_another: 'another', game: 'game', hide: 'hide', show: 'show', popup_claim: 'claim' };
 const OPENS = new Set(['find', 'make', 'edit']);
 const ONLY_HERE = no('This bot only works in the Hypnospace server.');
 /** "random_another_123" is the button "random_another" for page 123. */
@@ -27,11 +29,8 @@ const SEARCH_BUTTONS = searchButtons().toJSON().components.map((c) => ('custom_i
 
 /** The connection to Discord: who used what, and what they get back. */
 export class Live {
-  readonly client = new Client({
-    intents: [GatewayIntentBits.Guilds], allowedMentions: { parse: [] },
-    // Discord allows two renames in 10 minutes. Say so, instead of leaving someone waiting for the third.
-    rest: { rejectOnRateLimit: (d) => d.method === 'PATCH' && d.route === '/channels/:id' && d.timeToReset > 5_000 },
-  });
+  readonly client: Client;
+  readonly #popups = new Popups();
   readonly #config: Config;
   readonly #settings: SettingsFile;
   readonly #search: Search;
@@ -40,7 +39,15 @@ export class Live {
   readonly #commands: Commands;
   readonly refresh = calmly(() => this.#updateSearch());
 
-  constructor(config: Config, settings: SettingsFile, search: Search, studio: Pick<Studio, 'card'>) {
+  constructor(config: Config, settings: SettingsFile, search: Search, studio: Pick<Studio, 'card'>, readsText = false) {
+    this.client = new Client({
+      // Asking for message text without the switch in Discord's settings would keep the bot from connecting at all.
+      intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMessages, ...(readsText ? [GatewayIntentBits.MessageContent] : [])], allowedMentions: { parse: [] },
+      // Messages are looked at once and never kept.
+      makeCache: Options.cacheWithLimits({ ...Options.DefaultMakeCacheSettings, MessageManager: 0 }),
+      // Discord allows two renames in 10 minutes. Say so, instead of leaving someone waiting for the third.
+      rest: { rejectOnRateLimit: (d) => d.method === 'PATCH' && d.route === '/channels/:id' && d.timeToReset > 5_000 },
+    });
     this.#config = config; this.#settings = settings; this.#search = search; this.#studio = studio;
     this.#actions = new DiscordActions(this.client, config.serverId, config.baseUrl);
     this.#commands = new Commands(this.#actions, settings);
@@ -49,8 +56,11 @@ export class Live {
     for (const e of [Events.ChannelCreate, Events.ChannelDelete] as const) this.client.on(e, (c) => { if (!c.isDMBased() && c.guildId === config.serverId) this.refresh(); });
     this.client.on(Events.ChannelUpdate, (_, c) => { if (!c.isDMBased() && c.guildId === config.serverId) this.refresh(); });
     this.client.on(Events.InteractionCreate, (i) => this.#route(i));
+    this.client.on(Events.MessageCreate, (m) => void this.#overhear(m));
   }
   async connect(token: string) { await this.client.login(token); }
+  /** Takes pop-ups off the screen before the bot stops, so none are left behind. */
+  async close() { await this.#actions.closeAll(); await this.client.destroy(); }
   async #ready() {
     console.log(`Online as ${this.client.user!.username}.`);
     try { await this.client.application!.commands.set(definitions()); console.log('Commands are up to date.'); } catch (e) { console.log('Could not update the commands:', (e as Error).message); }
@@ -65,8 +75,24 @@ export class Live {
     if (i.isStringSelectMenu()) return void (i.customId === 'pick' && this.#answer(i, 'button'));
     if (i.isModalSubmit()) { const { name } = parts(i.customId); return void (OPENS.has(name) && this.#answer(i, name)); }
     if (!i.isButton()) return;
+    if (i.customId === CLOSE) return void this.#closePopup(i);
     const { name } = parts(i.customId), command = BUTTONS[name];
     if (OPENS.has(name)) void this.#open(i, name); else if (command) void this.#answer(i, command);
+  }
+  /** Now and then, what someone says sets off a pop-up. */
+  async #overhear(m: Message) {
+    if (m.guildId !== this.#config.serverId || m.author.bot || m.system || m.webhookId) return;
+    try {
+      const channels = this.#actions.channels(), s = this.#settings.value;
+      if (!this.#popups.allowedIn(m.channelId, channels, s)) return;
+      const kind = this.#popups.pick(m.channelId, m.content);
+      if (!kind) return;
+      await this.#actions.popUp(m.channelId, this.#popups.make(kind, m.member?.displayName ?? m.author.displayName, listedPages(channels, s).length));
+      console.log(`Pop-up shown: ${kind}`);
+    } catch (e) { console.log('Could not show a pop-up:', (e as Error).message); }
+  }
+  async #closePopup(i: ButtonInteraction) {
+    try { await i.deferUpdate(); await this.#actions.closePopup(i.message); } catch (e) { console.log('Could not close a pop-up:', (e as Error).message); }
   }
   #suggest(i: AutocompleteInteraction) {
     const list = i.guildId === this.#config.serverId && this.client.isReady() ? this.#commands.suggest(i.commandName, i.options.getSubcommand(false) ?? undefined, i.options.getFocused(), i.user.id) : [];
