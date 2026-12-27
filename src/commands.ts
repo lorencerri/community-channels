@@ -1,11 +1,8 @@
-import { isUnnamed } from './empty.ts';
-import { allPages, canSee, categoryForNewPage, COMMUNITY, findPage, managers, pageCategories, suggest, viewers, type Channel, type Settings } from './pages.ts';
+import { allPages, canSee, categoryForNewPage, COMMUNITY, findPage, listedPages, managers, pageCategories, suggest, viewers, type Channel, type Settings } from './pages.ts';
 
 /** What the commands may do on Discord. There is no way to delete anything. */
 export interface Actions {
   channels(): Channel[];
-  /** Whether the search results leave this page out. It can still be joined with /join. */
-  hides(page: Channel): boolean;
   /** Lets someone see a page, or stops letting them. Their other permissions there stay. */
   setViewer(pageId: string, userId: string, on: boolean): Promise<void>;
   makeManager(pageId: string, userId: string): Promise<void>;
@@ -85,13 +82,13 @@ export class Commands {
     return use(found);
   }
   #find(typed: string): Reply {
-    const choices = suggest(allPages(this.#do.channels(), this.#store.value).filter((p) => !this.#do.hides(p)), typed);
+    const choices = suggest(listedPages(this.#do.channels(), this.#store.value), typed);
     if (!choices.length) return no(`No page has "${plain(typed.trim().slice(0, 100))}" in its name. Try fewer letters.`);
     return { text: typed.trim() ? '> Pick a page to join:' : '> These pages have the most members. Pick one to join:', choices, hidden: true };
   }
   /** A named page this person isn't on yet. */
   #random(c: Call): Reply {
-    const pages = allPages(this.#do.channels(), this.#store.value).filter((p) => !isUnnamed(p) && !canSee(p, c.user.id));
+    const pages = listedPages(this.#do.channels(), this.#store.value).filter((p) => !canSee(p, c.user.id));
     const p = pages[Math.floor(Math.random() * pages.length)];
     if (!p) return no('You\'re already on every page there is!');
     return { title: `#${plain(p.name)}`, body: `This page has ${members(viewers(p))} and was created ${made(p)}.`, picture: true, button: { label: 'Join Page', pageId: p.id }, another: true, hidden: true };

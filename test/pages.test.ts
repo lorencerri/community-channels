@@ -53,8 +53,9 @@ test('new pages go in the newest community category with room', () => {
 test('the search results have one heading per category name and leave hidden pages out', () => {
   const lines = listing([...server, category('c2', 'Hypnospace Community', 6), page('20', 'x'.repeat(60), 'c2'), category('c3', 'goodtime-valley')], NONE);
   assert.equal(lines.filter((l) => Array.isArray(l) && l.length === 3).length, 2);
-  assert.ok(lines.includes('There   are   currently   5   pages   on   the   Hypnospace   highway.'));
-  assert.ok(!JSON.stringify(lines).includes('hidden-room'));
+  assert.ok(lines.includes('There   are   currently   3   pages   on   the   Hypnospace   highway.'));
+  assert.ok(!JSON.stringify(lines).includes('hidden-room')); assert.ok(!JSON.stringify(lines).includes('webpage'));
+  assert.ok(JSON.stringify(listing([category('c', 'the-cafe'), page('1', 'cdcollector98-webpage', 'c')], NONE)).includes('cdcollector98-webpage'), 'only the exact name is left out');
 });
 test('a missing or broken settings file falls back to the built-in rules', () => {
   const dir = mkdtempSync(join(tmpdir(), 'cc-')), path = join(dir, 'settings.json');

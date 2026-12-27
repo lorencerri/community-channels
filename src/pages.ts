@@ -20,6 +20,10 @@ export function pageCategories(channels: Channel[], s: Settings): Channel[] {
 }
 export const pagesIn = (channels: Channel[], category: Channel) => channels.filter((c) => c.kind === 'text' && c.parentId === category.id).sort(byPosition);
 export const allPages = (channels: Channel[], s: Settings) => pageCategories(channels, s).flatMap((c) => pagesIn(channels, c));
+/** Pages kept the name "webpage" until their maker chose one. */
+export const isUnnamed = (p: Channel) => p.name.toLowerCase() === 'webpage';
+/** What the search results show. Unnamed pages are left out, but /join still finds them. */
+export const listedPages = (channels: Channel[], s: Settings) => allPages(channels, s).filter((p) => !isUnnamed(p));
 
 export const viewers = (page: Channel) => page.overwrites.filter((o) => o.member && o.allow & VIEW).length;
 /** Pages made before 2022 gave their maker Manage Messages. Later ones also gave Manage Channel. */

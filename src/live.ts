@@ -92,8 +92,6 @@ export class Live {
     console.log(`Online as ${this.client.user!.username}.`);
     try { await this.client.application!.commands.set(definitions()); console.log('Commands are up to date.'); } catch (e) { console.log('Could not update the commands:', (e as Error).message); }
     this.refresh();
-    // Posts don't tell the bot anything, so this is how a page someone starts using comes back to the list.
-    setInterval(this.refresh, 60 * 60_000);
   }
 
   async #answer(i: Used, command: string) {
@@ -151,7 +149,6 @@ export class Live {
   }
   #actions(): Actions {
     return {
-      hides: (page) => this.#search.empty.hides(page),
       channels: () => [...this.#guild.channels.cache.values()].filter((c) => !c.isThread()).map(toChannel),
       setViewer: async (page, user, on) => { await this.#text(page).permissionOverwrites.edit(user, { ViewChannel: on ? true : null }, { type: OverwriteType.Member }); },
       makeManager: async (page, user) => { await this.#text(page).permissionOverwrites.edit(user, { ViewChannel: true, SendMessages: true, ManageChannels: true, ManageMessages: true }, { type: OverwriteType.Member }); },

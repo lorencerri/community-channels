@@ -11,7 +11,7 @@ const entry = (pageId: string, userId: string) => {
   return o;
 };
 const fake: Actions = {
-  channels: () => channels, hides: (p) => p.id === '11',
+  channels: () => channels,
   async setViewer(p, u, on) { did.push(`${on ? 'show' : 'hide'} ${p} ${u}`); const o = entry(p, u); if (on) { o.allow |= VIEW; o.deny &= ~VIEW; } else o.allow &= ~VIEW; },
   async makeManager(p, u) { did.push(`manager ${p} ${u}`); entry(p, u).allow |= OWNER; },
   async createPage(name, cat, u) { await new Promise((r) => setTimeout(r, 2)); const p = page(`new${channels.length}`, name, cat, owner(u)); channels.push(p); did.push(`page ${name} in ${cat}`); return p; },
@@ -94,7 +94,7 @@ test('/gui posts a message or takes over one of the bot\'s own', async () => {
 });
 test('Find a page offers matches to pick from, and never a hidden page', async () => {
   const r = await call('find', { name: 'DOG' }); assert.deepEqual(r.choices, [{ name: 'dog-pics (1 member)', value: '10' }]); assert.equal(r.hidden, true);
-  assert.deepEqual((await call('find', { name: '  ' })).choices!.map((c) => c.value), ['10', '12']);
+  assert.deepEqual((await call('find', { name: '  ' })).choices!.map((c) => c.value), ['10']);
   assert.ok(bot.suggest('join', undefined, 'web', 'me').some((s) => s.value === '11'), 'a page left out of the search can still be joined by name');
   for (const q of ['hidden', '90', 'zzz', '@everyone']) { const none = await call('find', { name: q }); assert.equal(none.choices, undefined); assert.match(none.text!, /Try fewer letters/); }
   await call('button', { name: '10' }); assert.deepEqual(did, ['show 10 me']);
