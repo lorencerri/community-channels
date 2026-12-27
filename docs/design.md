@@ -21,6 +21,12 @@ The Hypnospace server still has its 282 community pages, but the bot that let pe
 
 Join buttons on old messages use the same ids, so they work again.
 
+The search results message has three buttons, because most members can't type in #search-engine. Everything they open is private to the person who tapped.
+
+- **Find a page** asks for part of a name, then lists up to 25 matches to join.
+- **Random page** shows a named page they aren't on, with Join Page and Another one.
+- **Get the game** links to Steam, the App Store and Google Play.
+
 ## How it works things out
 
 - **Pages** are text channels in the categories named Hypnospace Community, the-cafe, goodtime-valley and hypnospace-central, plus or minus changes made with `/categories`. No other category is ever listed or joinable, because the server has hidden ones.

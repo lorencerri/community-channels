@@ -92,4 +92,18 @@ test('/gui posts a message or takes over one of the bot\'s own', async () => {
   for (const bad of ['https://discord.com/channels/9/2/555', 'hello', 'https://evil.com/channels/1/2/555']) assert.match((await take(bad)).text!, /isn't a link/);
   assert.match((await take('https://discord.com/channels/1/2/3')).text!, /my own messages/); assert.equal(settings.search!.messageId, '555');
 });
+test('Find a page offers matches to pick from, and never a hidden page', async () => {
+  const r = await call('find', { name: 'DOG' }); assert.deepEqual(r.choices, [{ name: 'dog-pics (1 member)', value: '10' }]); assert.equal(r.hidden, true);
+  assert.deepEqual((await call('find', { name: '  ' })).choices!.map((c) => c.value), ['10', '11', '12']);
+  for (const q of ['hidden', '90', 'zzz', '@everyone']) { const none = await call('find', { name: q }); assert.equal(none.choices, undefined); assert.match(none.text!, /Try fewer letters/); }
+  await call('button', { name: '10' }); assert.deepEqual(did, ['show 10 me']);
+});
+test('Random page skips unnamed pages, hidden pages and ones you are on', async () => {
+  channels.push(page('13', 'the-bar', 'c1'));
+  const seen = new Set<string>(); for (let i = 0; i < 200; i++) { const r = await call('random'); assert.equal(r.hidden, true); seen.add(r.button!.pageId); }
+  assert.deepEqual([...seen].sort(), ['10', '13']); assert.deepEqual(did, []);
+  await call('button', { name: '10' }); for (let i = 0; i < 20; i++) assert.equal((await call('random')).button!.pageId, '13');
+  await call('button', { name: '13' }); assert.match((await call('random')).text!, /every page/);
+});
+test('Get the game shows the stores to that person only', async () => { const r = await call('game'); assert.equal(r.hidden, true); assert.equal(r.links!.length, 3); assert.ok(r.links!.every((l) => l.url.startsWith('https://'))); });
 test('retired commands say so', async () => { assert.match((await call('theme')).text!, /isn't part of/); });

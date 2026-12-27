@@ -17,12 +17,20 @@ export interface Actions {
 }
 export interface Store { readonly value: Settings; save(change: Partial<Settings>): void }
 export interface Call { command: string; sub?: string; options: Record<string, string | undefined>; user: { id: string; name: string; roles: string[]; serverManager: boolean }; serverId: string; channelId: string }
-export interface Reply { text?: string; title?: string; body?: string; footer?: string; picture?: boolean; button?: { label: string; pageId: string }; hidden?: boolean; refresh?: boolean }
+export interface Reply { text?: string; title?: string; body?: string; footer?: string; picture?: boolean; button?: { label: string; pageId: string }; another?: boolean; choices?: { name: string; value: string }[]; links?: { label: string; url: string }[]; hidden?: boolean; refresh?: boolean }
 
 const PAGE_LIMIT = 2;
 /** Commands whose slow replies are only shown to the person who used them. */
-export const PRIVATE = new Set(['leave', 'gui', 'categories', 'assign', 'button']);
+export const PRIVATE = new Set(['leave', 'gui', 'categories', 'assign', 'button', 'find', 'random', 'game']);
 export const FOR_MANAGERS = new Set(['gui', 'categories', 'assign']);
+/** Where the developers sell the game. */
+const STORES = [
+  { label: 'Steam', url: 'https://store.steampowered.com/app/844590/' },
+  { label: 'iPhone and iPad', url: 'https://apps.apple.com/app/id6742747659' },
+  { label: 'Android', url: 'https://play.google.com/store/apps/details?id=com.tendershoot.hypnospaceoutlaw' },
+];
+/** The name pages got before 2022 until their maker chose one. */
+const UNNAMED = 'webpage';
 const no = (text: string): Reply => ({ text: `> ${text}`, hidden: true });
 const members = (n: number) => `${n.toLocaleString('en-US')} ${n === 1 ? 'member' : 'members'}`;
 const made = (p: Channel) => `<t:${Math.floor(p.createdAt / 1000)}:R>`;
@@ -45,6 +53,9 @@ export class Commands {
       case 'assign': return this.#withPage(c.options.page, (p) => this.#assign(p, c.options.user!));
       case 'categories': return this.#categories(c);
       case 'gui': return this.#gui(c);
+      case 'find': return this.#find(c.options.name ?? '');
+      case 'random': return this.#random(c);
+      case 'game': return { title: 'Get Hypnospace Outlaw', body: 'Patrol the Hypnospace of 1999 for yourself.', links: STORES, hidden: true };
       case 'info': return this.#info();
       default: return no('That command isn\'t part of this bot anymore.');
     }
@@ -71,6 +82,18 @@ export class Commands {
     if (found === 'none') return no('Sorry, I couldn\'t find that page. Start typing its name and pick it from the list.');
     if (found === 'several') return no('More than one page has that name. Pick the one you want from the list that shows while you type.');
     return use(found);
+  }
+  #find(typed: string): Reply {
+    const choices = suggest(allPages(this.#do.channels(), this.#store.value), typed);
+    if (!choices.length) return no(`No page has "${plain(typed.trim().slice(0, 100))}" in its name. Try fewer letters.`);
+    return { text: typed.trim() ? '> Pick a page to join:' : '> These pages have the most members. Pick one to join:', choices, hidden: true };
+  }
+  /** A named page this person isn't on yet. */
+  #random(c: Call): Reply {
+    const pages = allPages(this.#do.channels(), this.#store.value).filter((p) => p.name.toLowerCase() !== UNNAMED && !canSee(p, c.user.id));
+    const p = pages[Math.floor(Math.random() * pages.length)];
+    if (!p) return no('You\'re already on every page there is!');
+    return { title: `#${plain(p.name)}`, body: `This page has ${members(viewers(p))} and was created ${made(p)}.`, picture: true, button: { label: 'Join Page', pageId: p.id }, another: true, hidden: true };
   }
   async #join(p: Channel, c: Call): Promise<Reply> {
     const button = { label: 'Follow', pageId: p.id };

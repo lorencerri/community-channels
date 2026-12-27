@@ -1,6 +1,6 @@
 import {
-  ActionRowBuilder, ButtonBuilder, ButtonStyle, ChannelType, Client, EmbedBuilder, Events, GatewayIntentBits, InteractionContextType, MessageFlags, OverwriteType, PermissionFlagsBits, SlashCommandBuilder,
-  type ButtonInteraction, type ChatInputCommandInteraction, type Guild, type GuildBasedChannel, type GuildMember, type TextChannel,
+  ActionRowBuilder, ButtonBuilder, ButtonStyle, ChannelType, Client, EmbedBuilder, Events, GatewayIntentBits, InteractionContextType, LabelBuilder, MessageFlags, ModalBuilder, OverwriteType, PermissionFlagsBits, SlashCommandBuilder, StringSelectMenuBuilder, TextInputBuilder, TextInputStyle,
+  type ButtonInteraction, type ChatInputCommandInteraction, type Guild, type GuildBasedChannel, type GuildMember, type Message, type ModalSubmitInteraction, type StringSelectMenuInteraction, type TextChannel,
 } from 'discord.js';
 import { Commands, FOR_MANAGERS, PRIVATE, type Actions, type Call, type Reply } from './commands.ts';
 import type { Config } from './config.ts';
@@ -9,7 +9,21 @@ import { kindOf } from './rest.ts';
 import { calmly, type Search } from './search.ts';
 import type { SettingsFile } from './settings.ts';
 
+type Used = ChatInputCommandInteraction | ButtonInteraction | ModalSubmitInteraction | StringSelectMenuInteraction;
 const COLOR = 0x8087f6;
+/** Shows another random page in the same reply instead of adding a new one. */
+const ANOTHER = 'random_another';
+
+/** The buttons under the search results. */
+export const searchButtons = () => new ActionRowBuilder<ButtonBuilder>().addComponents(
+  new ButtonBuilder().setCustomId('find').setLabel('Find a page').setStyle(ButtonStyle.Primary),
+  new ButtonBuilder().setCustomId('random').setLabel('Random page').setStyle(ButtonStyle.Secondary),
+  new ButtonBuilder().setCustomId('game').setLabel('Get the game').setStyle(ButtonStyle.Success),
+);
+const findForm = () => new ModalBuilder().setCustomId('find').setTitle('Find a page').addLabelComponents(
+  new LabelBuilder().setLabel('Page name').setDescription('Part of the name is enough. Leave it empty for the biggest pages.')
+    .setTextInputComponent(new TextInputBuilder().setCustomId('name').setStyle(TextInputStyle.Short).setMaxLength(100).setRequired(false)));
+const ids = (rows: readonly { components: readonly { customId?: string | null }[] }[]) => rows.flatMap((r) => r.components.map((c) => c.customId)).join();
 const SLOW = 1_500;
 
 export function definitions() {
@@ -59,7 +73,13 @@ export class Live {
         const list = i.guildId === config.serverId && this.client.isReady() ? this.#commands.suggest(i.commandName, i.options.getSubcommand(false) ?? undefined, i.options.getFocused(), i.user.id) : [];
         i.respond(list).catch((e: Error) => console.log(`Could not send suggestions for /${i.commandName}:`, e.message));
       } else if (i.isChatInputCommand()) void this.#answer(i, i.commandName);
-      else if (i.isButton() && i.customId.startsWith('join_')) void this.#answer(i, 'button');
+      else if (i.isButton()) {
+        if (i.customId.startsWith('join_')) void this.#answer(i, 'button');
+        else if (i.customId === 'random' || i.customId === ANOTHER) void this.#answer(i, 'random');
+        else if (i.customId === 'game') void this.#answer(i, 'game');
+        else if (i.customId === 'find') i.showModal(findForm()).catch((e: Error) => console.log('Could not open the search form:', e.message));
+      } else if (i.isModalSubmit() && i.customId === 'find') void this.#answer(i, 'find');
+      else if (i.isStringSelectMenu() && i.customId === 'pick') void this.#answer(i, 'button');
     });
   }
   async connect(token: string) { await this.client.login(token); }
@@ -74,10 +94,11 @@ export class Live {
     this.refresh();
   }
 
-  async #answer(i: ChatInputCommandInteraction | ButtonInteraction, command: string) {
+  async #answer(i: Used, command: string) {
+    const inPlace = i.isButton() && i.customId === ANOTHER;
     // Discord gives 3 seconds to respond, so a slow command says it's working on it.
     let waiting: Promise<unknown> | undefined;
-    const timer = setTimeout(() => { waiting = i.deferReply({ flags: PRIVATE.has(command) ? MessageFlags.Ephemeral : undefined }).catch(() => {}); }, SLOW);
+    const timer = setTimeout(() => { waiting = (inPlace ? i.deferUpdate() : i.deferReply({ flags: PRIVATE.has(command) ? MessageFlags.Ephemeral : undefined })).catch(() => {}); }, SLOW);
     let reply: Reply;
     try {
       reply = i.guildId === this.#config.serverId ? await this.#commands.run(this.#call(i, command)) : { text: '> This bot only works in the Hypnospace server.', hidden: true };
@@ -89,17 +110,20 @@ export class Live {
     console.log(`/${command} ${reply.hidden && !reply.refresh ? 'answered privately' : 'done'}`);
     try {
       if (waiting) { await waiting; await i.editReply(this.#message(reply)); }
+      else if (inPlace) await i.update(this.#message(reply));
       else await i.reply({ ...this.#message(reply), flags: reply.hidden ? MessageFlags.Ephemeral : undefined });
     } catch (e) { console.log(`Could not answer /${command}:`, (e as Error).message); }
     if (reply.refresh) this.refresh();
   }
-  #call(i: ChatInputCommandInteraction | ButtonInteraction, command: string): Call {
+  #call(i: Used, command: string): Call {
     const options: Call['options'] = {};
     if (i.isButton()) options.name = i.customId.slice('join_'.length);
+    else if (i.isStringSelectMenu()) options.name = i.values[0];
+    else if (i.isModalSubmit()) options.name = i.fields.getTextInputValue('name');
     else for (const o of i.options.data.flatMap((x) => x.options ?? [x])) if (o.value !== undefined) options[o.name] = String(o.value);
     const roles = (i.member as GuildMember | null)?.roles;
     return {
-      command, sub: i.isChatInputCommand() ? i.options.getSubcommand(false) ?? undefined : undefined, options, serverId: i.guildId!, channelId: i.channelId,
+      command, sub: i.isChatInputCommand() ? i.options.getSubcommand(false) ?? undefined : undefined, options, serverId: i.guildId!, channelId: i.channelId ?? '',
       user: { id: i.user.id, name: i.user.displayName, roles: roles && 'cache' in roles ? roles.cache.map((r) => r.name) : [], serverManager: i.memberPermissions?.has(PermissionFlagsBits.ManageGuild) ?? false },
     };
   }
@@ -111,7 +135,11 @@ export class Live {
     if (r.picture) embed.setThumbnail(`${this.#config.baseUrl}/professor.gif`);
     const row = new ActionRowBuilder<ButtonBuilder>();
     if (r.button) row.addComponents(new ButtonBuilder().setLabel(r.button.label).setCustomId(`join_${r.button.pageId}`).setStyle(ButtonStyle.Primary));
-    return { content: r.text ?? '', embeds: r.title || r.body ? [embed] : [], components: r.button ? [row] : [] };
+    if (r.another) row.addComponents(new ButtonBuilder().setLabel('Another one').setCustomId(ANOTHER).setStyle(ButtonStyle.Secondary));
+    for (const l of r.links ?? []) row.addComponents(new ButtonBuilder().setLabel(l.label).setURL(l.url).setStyle(ButtonStyle.Link));
+    const menu = new ActionRowBuilder<StringSelectMenuBuilder>();
+    if (r.choices) menu.addComponents(new StringSelectMenuBuilder().setCustomId('pick').setPlaceholder('Choose a page').addOptions(r.choices.map((c) => ({ label: c.name, value: c.value }))));
+    return { content: r.text ?? '', embeds: r.title || r.body ? [embed] : [], components: [...(row.components.length ? [row] : []), ...(r.choices ? [menu] : [])] };
   }
 
   #text(id: string): TextChannel {
@@ -140,7 +168,7 @@ export class Live {
   }
 
   /** The message chosen with /gui, or the newest search message of the bot's own in #search-engine. */
-  async #searchMessage() {
+  async #searchMessage(): Promise<Message | undefined> {
     const saved = this.#settings.value.search;
     if (saved) try { return await this.#text(saved.channelId).messages.fetch(saved.messageId); } catch (e) { console.log('The chosen search message can\'t be read, looking for another:', (e as Error).message); }
     const channel = this.#guild.channels.cache.find((c) => c.name === 'search-engine' && c.type === ChannelType.GuildText) as TextChannel | undefined;
@@ -149,6 +177,7 @@ export class Live {
   async #updateSearch() {
     const text = await this.#search.draw(this.#actions().channels(), this.#settings.value), message = await this.#searchMessage();
     if (!message) return console.log('There is no search message to update. Use /gui to post one.');
-    if (message.content !== text) { await message.edit(text); console.log('Updated the search results.'); }
+    const buttons = searchButtons(), shown = ids(message.components as unknown as Parameters<typeof ids>[0]);
+    if (message.content !== text || shown !== 'find,random,game') { await message.edit({ content: text, components: [buttons] }); console.log('Updated the search results.'); }
   }
 }
