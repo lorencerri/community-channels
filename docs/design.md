@@ -31,9 +31,18 @@ The search results message has four buttons, because most members can't type in 
 
 The message starts with an animated banner: page count, newest page and member count. Random page, joining and portals show a page's animated card.
 
+## Pop-ups
+
+Both come from the 2018 bot. They show up in community pages and #hypnospace-chat, at most one per channel every 10 minutes.
+
+- **Fake ads** follow words like "money", "claim" or "warranty", as whole words. An ad goes away after 30 seconds or with ✕. Claim now privately "enters your personal information into our database", then says it's a joke.
+- **Professor Helper** answers "help", and drops by unasked about once in 200 messages. He leaves after 2 minutes or with 🤐.
+
+Reading words needs Message Content Intent, a switch in Discord's developer settings. Without it the bot runs as usual and only the unasked visits happen. It checks every minute and restarts itself once the switch is on.
+
 ## Making pages
 
-- One page each, or two with the Editor or Creator role. Pages someone already manages count. People need 7 days in the server. Server managers have no limits.
+- One page each, or two for admins and people with the Editor or Creator role. Pages someone already manages count. People need 7 days in the server. Admins don't have to wait, and can use the last 20 channels.
 - A new page first reuses a channel still called "webpage" that has no owner, no description, nobody who can post, and no messages from people. Everyone already on it stays.
 - Discord allows 500 channels. The button stops when 20 are left, so the people who run the server can still add some.
 - Owners can post, remove messages, and change the name and description through the bot. They don't get Manage Channel, because that would let them delete the channel. Owners from before keep what they have.
@@ -53,7 +62,8 @@ The message starts with an animated banner: page count, newest page and member c
 
 ## Rules
 
-- No code path deletes a channel, category or message.
+- No code path deletes a channel or category, or anyone else's message. The bot can delete only its own pop-ups, in one function that checks who wrote the message and that it has a pop-up's close button.
+- Message text is looked at once to see whether it sets off a pop-up. It's never saved or logged, and messages in other servers are ignored.
 - It works in the Hypnospace server only. Elsewhere it says so.
 - Until it is switched on, it only reads from Discord and doesn't connect as online.
 - Pictures are served from https://community.plexi.dev/gui/<server>/<n>.png, and the banner from banner.gif next to them. Discord shows 5 linked pictures in a message, so the list uses at most 4.
@@ -84,4 +94,5 @@ Easy to get wrong, so each has a test: hidden categories, several pages with one
 | `live.ts`, `actions.ts`, `definitions.ts`, `message.ts` | Connection, what the bot does on Discord, commands and forms, and messages |
 | `draw.ts`, `render.ts`, `animate.ts` | Font and artwork, the list, the banner and cards |
 | `studio.ts`, `draw-thread.ts` | Handing drawing to its own thread |
+| `popups.ts` | When fake ads and Professor Helper pop up, and what they say |
 | `search.ts`, `web.ts` | Keeping the message up to date, and serving the pictures |

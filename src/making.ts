@@ -43,11 +43,12 @@ export class Making {
 
   /** Why someone can't make a page, or null when they can. Checked before asking for a name, and again when making it. */
   refusal({ user }: Call): Reply | null {
-    if (user.serverManager) return null;
-    const mine = this.managedBy(user.id), limit = user.roles.some((r) => TWO_PAGES.has(r)) ? 2 : 1;
+    const mine = this.managedBy(user.id), limit = user.serverManager || user.roles.some((r) => TWO_PAGES.has(r)) ? 2 : 1;
     if (mine.length >= limit) {
       return { ...no(`You already have ${mine.length === 1 ? 'a page' : `${mine.length} pages`}: ${mine.slice(0, 10).map(link).join(', ')}`), buttons: mine.slice(0, 5).map((p) => ({ label: `Edit ${p.name}`.slice(0, 80), id: `edit_${p.id}`, quiet: true })) };
     }
+    // The people who run the server don't have to wait, and the last spaces are kept for them.
+    if (user.serverManager) return null;
     const ready = (user.joinedAt ?? Date.now()) + DAYS_IN_SERVER * DAY;
     if (ready > Date.now()) return no(`You can make a page after ${DAYS_IN_SERVER} days in the server. For you that's <t:${Math.ceil(ready / 1000)}:R>.`);
     return this.#hasRoom() || this.#spare().length ? null : no('There\'s no room for new pages right now, sorry!');

@@ -1,10 +1,13 @@
-import { ChannelType, OverwriteType, type Client, type Guild, type GuildBasedChannel, type TextChannel } from 'discord.js';
+import { join } from 'node:path';
+import { AttachmentBuilder, ChannelType, OverwriteType, type Client, type Guild, type GuildBasedChannel, type Message, type TextChannel } from 'discord.js';
 import type { Actions } from './commands.ts';
+import { ASSETS } from './draw.ts';
 import { toMessage } from './message.ts';
 import { OWNER, SEND, VIEW, type Channel } from './pages.ts';
+import { CLOSE, type Popup } from './popups.ts';
 import { kindOf } from './rest.ts';
 
-/** Everything the bot does on Discord. Nothing here deletes anything. */
+/** Everything the bot does on Discord. The only thing it can delete is its own pop-ups. */
 const MODERATORS = 'moderator-only';
 const toChannel = (c: GuildBasedChannel): Channel => ({
   id: c.id, name: c.name, kind: kindOf(c.type), parentId: c.parentId, position: 'rawPosition' in c ? c.rawPosition : 0, createdAt: c.createdTimestamp ?? 0, topic: 'topic' in c ? c.topic : null,
@@ -15,6 +18,8 @@ export class DiscordActions implements Actions {
   readonly #client: Client;
   readonly #serverId: string;
   readonly #baseUrl: string;
+  /** Pop-ups on screen now, with the timer that takes each away. */
+  readonly #open = new Map<string, { message: Message; timer: NodeJS.Timeout }>();
   constructor(client: Client, serverId: string, baseUrl: string) { this.#client = client; this.#serverId = serverId; this.#baseUrl = baseUrl; }
 
   get guild(): Guild {
@@ -60,4 +65,18 @@ export class DiscordActions implements Actions {
   }
   async postSearch(channel: string) { return (await this.text(channel).send('> Getting the search results ready...')).id; }
   async isMine(channel: string, message: string) { try { return (await this.text(channel).messages.fetch(message)).author.id === this.#client.user!.id; } catch { return false; } }
+
+  async popUp(channel: string, p: Popup) {
+    const message = await this.text(channel).send({ ...toMessage(p.reply, this.#baseUrl), files: [new AttachmentBuilder(join(ASSETS, p.file), { name: p.file, description: p.alt })] });
+    this.#open.set(message.id, { message, timer: setTimeout(() => void this.closePopup(message), p.seconds * 1000) });
+  }
+  /** The only place anything is deleted: a message of the bot's own that has a pop-up's close button. */
+  async closePopup(message: Message) {
+    const rows = message.components as unknown as { components?: { customId?: string | null }[] }[];
+    if (message.author.id !== this.#client.user!.id || !rows.some((r) => r.components?.some((c) => c.customId === CLOSE))) return console.log('Left a message alone, because it isn\'t a pop-up.');
+    clearTimeout(this.#open.get(message.id)?.timer); this.#open.delete(message.id);
+    // 10008 means someone already removed it.
+    try { await message.delete(); } catch (e) { if ((e as { code?: number }).code !== 10008) console.log('Could not close a pop-up:', (e as Error).message); }
+  }
+  async closeAll() { await Promise.all([...this.#open.values()].map((x) => this.closePopup(x.message))); }
 }
