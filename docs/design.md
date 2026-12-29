@@ -63,6 +63,7 @@ Reading words needs Message Content Intent, a switch in Discord's developer sett
 ## Rules
 
 - No code path deletes a channel or category, or anyone else's message. The bot can delete only its own pop-ups, in one function that checks who wrote the message and that it has a pop-up's close button.
+- Replies only one person can see go away after 3 minutes. Tapping "Another one" starts the time over. Messages everyone can see stay.
 - Message text is looked at once to see whether it sets off a pop-up. It's never saved or logged, and messages in other servers are ignored.
 - It works in the Hypnospace server only. Elsewhere it says so.
 - Until it is switched on, it only reads from Discord and doesn't connect as online.
