@@ -18,6 +18,8 @@ type Used = ChatInputCommandInteraction | ButtonInteraction | ModalSubmitInterac
 type Opener = ChatInputCommandInteraction | ButtonInteraction;
 /** Discord gives 3 seconds to respond, so a command slower than this says it's working on it. */
 const SLOW = 1_500, DAY = 86_400_000;
+/** How long a private reply stays. Discord only lets the bot remove one within 15 minutes. */
+const FADE = 3 * 60_000;
 /** What the part of a button's id before the page id does. */
 const BUTTONS: Record<string, string> = { join: 'button', random: 'random', random_another: 'another', game: 'game', hide: 'hide', show: 'show', popup_claim: 'claim' };
 const OPENS = new Set(['find', 'make', 'edit']);
@@ -37,6 +39,8 @@ export class Live {
   readonly #studio: Pick<Studio, 'card'>;
   readonly #actions: DiscordActions;
   readonly #commands: Commands;
+  /** Private replies on screen, with the timer that takes each away. */
+  readonly #fading = new Map<string, NodeJS.Timeout>();
   readonly refresh = calmly(() => this.#updateSearch());
 
   constructor(config: Config, settings: SettingsFile, search: Search, studio: Pick<Studio, 'card'>, readsText = false) {
@@ -104,7 +108,7 @@ export class Live {
       if (i.guildId !== this.#config.serverId) return void await i.reply({ ...toMessage(ONLY_HERE, this.#config.baseUrl), flags: MessageFlags.Ephemeral });
       const form = command === 'find' ? findForm() : this.#form(this.#call(i, command));
       if ('data' in form) await i.showModal(form);
-      else await i.reply({ ...toMessage(form, this.#config.baseUrl), flags: MessageFlags.Ephemeral });
+      else this.#fade(i, (await i.reply({ ...toMessage(form, this.#config.baseUrl), flags: MessageFlags.Ephemeral, withResponse: true }))?.resource?.message);
       console.log(`/${command} ${'data' in form ? 'opened a form' : 'answered privately'}`);
     } catch (e) { console.log(`Could not open the ${command} form:`, (e as Error).message); }
   }
@@ -130,11 +134,21 @@ export class Live {
     console.log(`/${command} ${reply.hidden && !reply.refresh ? 'answered privately' : 'done'}`);
     try {
       // An older card has to be let go of, or it would stay next to the new one.
-      if (inPlace && reply.replaces) { if (waiting) { await waiting; await i.editReply({ ...message, attachments: [] }); } else await i.update({ ...message, attachments: [] }); }
-      else if (waiting) { await waiting; if (inPlace) await i.followUp({ ...message, flags: MessageFlags.Ephemeral }); else await i.editReply(message); }
-      else await i.reply({ ...message, flags: reply.hidden ? MessageFlags.Ephemeral : undefined });
+      if (inPlace && reply.replaces) { if (waiting) { await waiting; await i.editReply({ ...message, attachments: [] }); } else await i.update({ ...message, attachments: [] }); this.#fade(i, i.message); }
+      else if (waiting) { await waiting; if (inPlace) { const extra = await i.followUp({ ...message, flags: MessageFlags.Ephemeral }); this.#fade(i, extra, extra.id); } else this.#fade(i, await i.editReply(message)); }
+      else this.#fade(i, (await i.reply({ ...message, flags: reply.hidden ? MessageFlags.Ephemeral : undefined, withResponse: true }))?.resource?.message);
     } catch (e) { console.log(`Could not answer /${command}:`, (e as Error).message); }
     if (reply.refresh) this.refresh();
+  }
+  /** Takes a private reply away after a while. Messages everyone can see always stay. Changing a reply starts its time over. */
+  #fade(i: Used, message: Pick<Message, 'id' | 'flags'> | null | undefined, which = '@original') {
+    if (!message?.flags?.has(MessageFlags.Ephemeral)) return;
+    clearTimeout(this.#fading.get(message.id));
+    this.#fading.set(message.id, setTimeout(() => {
+      this.#fading.delete(message.id);
+      // It's often gone already, because the person dismissed it or restarted Discord.
+      i.deleteReply(which).catch((e: Error & { code?: unknown }) => { if (e.code !== 10008) console.log('Could not take a private reply away:', e.message); });
+    }, FADE).unref());
   }
   #call(i: Used, command: string): Call {
     const options: Call['options'] = {};
